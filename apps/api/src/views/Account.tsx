@@ -57,7 +57,9 @@ export function Account(props: { user: UserRow; plan: string; channels: ChannelR
             <label class="small"><input type="checkbox" name="revenue" value="1" /> Also show my revenue (optional, view only)</label>
             <button class="btn pri" type="submit">+ Connect a channel</button>
           </form>
-        ) : null}
+        ) : (
+          <p class="small" style="margin-top:16px">Your plan allows {max} channel{max === 1 ? '' : 's'}. To connect another, remove one above, or upgrade in <a href="/app/settings/plan">Settings → Plan &amp; usage</a>.</p>
+        )}
 
         <p class="muted small">ViewProof only asks to view your channel and analytics. It can't upload, edit or delete anything.</p>
       </div>
