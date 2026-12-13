@@ -35,6 +35,7 @@ function PlanCard(props: { b: Billing; onChange: (b: Billing) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pro = b.plan === 'pro';
+  const admin = b.plan === 'admin';
   const go = async (path: 'checkout' | 'portal') => {
     setBusy(true);
     setError(null);
@@ -52,6 +53,7 @@ function PlanCard(props: { b: Billing; onChange: (b: Billing) => void }) {
     if (r) props.onChange(r);
   };
   const end = b.cancelAt ?? b.periodEnd;
+  if (admin) return <div className="card stack"><h2>Your plan</h2><p><b>Admin · no limits</b></p><p className="small muted">This account's email is in the server's ADMIN_EMAILS, so no limit applies and there is nothing to buy.</p></div>;
   return (
     <div className="card stack">
       <h2>Your plan</h2>

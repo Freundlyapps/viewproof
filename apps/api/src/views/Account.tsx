@@ -17,9 +17,11 @@ function who(user: UserRow): string {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayMonthYear = (iso: string) => { const d = new Date(iso); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 
-export function Account(props: { user: UserRow; channels: ChannelRow[]; max: number; selfHosted: boolean; byHand?: boolean; connected?: string; paidUntil?: string | null }) {
+export function Account(props: { user: UserRow; plan: string; channels: ChannelRow[]; max: number; selfHosted: boolean; byHand?: boolean; connected?: string; paidUntil?: string | null }) {
   const { user, channels, max } = props;
-  const usage = props.selfHosted ? 'Self-hosted · no limits' : `${user.plan === 'pro' ? 'Pro' : 'Free'} plan · ${channels.length} of ${max} channel${max === 1 ? '' : 's'}`;
+  const usage = props.selfHosted ? 'Self-hosted · no limits'
+    : props.plan === 'admin' ? `Admin · no limits · ${channels.length} channel${channels.length === 1 ? '' : 's'}`
+    : `${props.plan === 'pro' ? 'Pro' : 'Free'} plan · ${channels.length} of ${max} channel${max === 1 ? '' : 's'}`;
   return (
     <Layout title="Your account" signedIn>
       <div class="card">

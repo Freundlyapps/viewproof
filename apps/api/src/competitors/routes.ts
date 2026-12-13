@@ -158,7 +158,7 @@ export function competitorRoutes(app: Hono, deps: Deps): void {
     const parsed = parseChannelInput(input);
     if (parsed.kind === 'invalid') return err(c, 400, 'bad_request', parsed.reason);
     // Check the plan limit before spending a lookup; the insert below enforces it again atomically.
-    const plan = await planOf(deps.db, uid);
+    const plan = await planOf(deps, uid);
     const max = limitOf(plan, deps.config.selfHosted, 'competitors');
     const atLimit = () => err(c, 422, 'limit', limitMessage(`You can track up to ${max} channels.`, plan, !!deps.config.billing));
     const n = (await deps.db.prepare('SELECT COUNT(*) AS n FROM user_competitors WHERE user_id = ?').bind(uid).first<{ n: number }>())!.n;
