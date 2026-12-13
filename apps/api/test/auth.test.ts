@@ -119,10 +119,13 @@ describe('sign-in', () => {
     expect(g.calls).toContain('revoke');
   });
 
-  test('account without a channel', async () => {
-    const { app } = setup({ myChannels: async () => [], exchangeCode: async () => tokens({ idClaims: { sub: 'g-nochan' } }) });
+  test('account without a channel signs in plainly and lands on the account page', async () => {
+    const { app, g } = setup({ myChannels: async () => [], exchangeCode: async () => tokens({ idClaims: { sub: 'g-nochan' } }) });
     const { state } = await start(app);
-    expect(await readText(await callback(app, `state=${state}&code=c`))).toContain('This Google account has no YouTube channel. Pick the account that owns your channel.');
+    const res = await callback(app, `state=${state}&code=c`);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/account');
+    expect(g.calls).toContain('revoke'); // no channel: the grant is not kept
   });
 
   test('Google failure is shown with its reason', async () => {
