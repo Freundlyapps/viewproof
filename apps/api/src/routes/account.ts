@@ -8,7 +8,7 @@ import { poolBrowsersOf } from '../pool/routes';
 import { REVOKED_REASON, UNREADABLE_REASON } from '../channel-data';
 import { releaseGrant, tryDecrypt } from '../grants';
 import { SCOPES } from '../google';
-import { limitOf, maxChannels } from '../plans';
+import { effectivePlan, limitOf, maxChannels } from '../plans';
 import { LIVE_STATUSES, billingOf } from '../billing/routes';
 import { clearSession, readSession } from '../session';
 import { Account } from '../views/Account';
@@ -100,7 +100,8 @@ export function accountRoutes(app: Hono, deps: Deps): void {
     const byHand = c.req.query('note') === 'revoke-by-hand';
     const bill = await billingOf(deps, u.id);
     const paidUntil = bill?.subscription_id && LIVE_STATUSES.has(bill.status ?? '') ? bill.cancel_at ?? bill.period_end : null;
-    return c.html(Account({ user: u, channels: await channelsOf(deps, u.id), max: maxChannels(u.plan, deps.config.selfHosted), selfHosted: deps.config.selfHosted, byHand, paidUntil, ...(connected ? { connected } : {}) }));
+    const plan = effectivePlan(deps.config, u);
+    return c.html(Account({ user: u, plan, channels: await channelsOf(deps, u.id), max: maxChannels(plan, deps.config.selfHosted), selfHosted: deps.config.selfHosted, byHand, paidUntil, ...(connected ? { connected } : {}) }));
   });
 
   app.post('/channels/:id/check', async (c) => {
@@ -124,8 +125,9 @@ export function accountRoutes(app: Hono, deps: Deps): void {
     const s = await readSession(c, deps);
     const u = s && (await user(deps, s.userId));
     if (!u) return c.json({ error: 'signed_out' }, 401);
-    const max = maxChannels(u.plan, deps.config.selfHosted);
-    return c.json({ id: u.id, email: u.email, name: u.name, plan: u.plan, maxChannels: Number.isFinite(max) ? max : null, maxCompetitors: limitOf(u.plan, deps.config.selfHosted, 'competitors') });
+    const plan = effectivePlan(deps.config, u);
+    const max = maxChannels(plan, deps.config.selfHosted);
+    return c.json({ id: u.id, email: u.email, name: u.name, plan, maxChannels: Number.isFinite(max) ? max : null, maxCompetitors: limitOf(plan, deps.config.selfHosted, 'competitors') });
   });
 
   app.get('/api/channels', async (c) => {

@@ -36,6 +36,8 @@ export interface Env {
   CONTACT_EMAIL?: string;
   /** Postal address for the legal notice (/imprint); German law (§ 5 DDG) needs it for a commercial service. Lines split by \n. */
   OPERATOR_ADDRESS?: string;
+  /** Comma-separated sign-in emails that get the admin plan: no limits at all. */
+  ADMIN_EMAILS?: string;
 }
 
 export interface BillingConfig { secretKey: string; webhookSecret: string; priceId: string }
@@ -59,6 +61,8 @@ export interface Config {
   billing: BillingConfig | null;
   /** Who runs this server, for the privacy and terms pages; null fields are said to be unset. */
   operator: { name: string | null; contact: string | null; address: string | null };
+  /** Lower-cased admin emails (ADMIN_EMAILS); admins have no limits. */
+  adminEmails: Set<string>;
 }
 
 export function parseConfig(env: Env): Config {
@@ -87,6 +91,7 @@ export function parseConfig(env: Env): Config {
       ? { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET, priceId: env.STRIPE_PRICE_ID }
       : null,
     operator: { name: env.OPERATOR_NAME?.trim() || null, contact: env.CONTACT_EMAIL?.trim() || null, address: env.OPERATOR_ADDRESS?.replace(/\\n/g, '\n').trim() || null },
+    adminEmails: new Set((env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)),
     cronFeedBudget: Math.min(Math.max(Number(env.CRON_FEED_BUDGET) || 10, 1), 200),
   };
 }

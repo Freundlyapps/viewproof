@@ -27,7 +27,7 @@ export const label = (p: LlmProviderId | string) => LLM_PRESETS[p as LlmProvider
 const finite = (n: number) => (Number.isFinite(n) ? n : null);
 
 export const ownKey = (deps: Deps, userId: string) => deps.db.prepare('SELECT * FROM ai_keys WHERE user_id = ?').bind(userId).first<AiKeyRow>();
-const planOf = (deps: Deps, userId: string) => planOfUser(deps.db, userId);
+const planOf = (deps: Deps, userId: string) => planOfUser(deps, userId);
 
 export async function chooseAi(deps: Deps, userId: string, task: AiTask): Promise<AiChoice | AiRefusal> {
   const own = await ownKey(deps, userId);

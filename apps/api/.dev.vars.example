@@ -24,3 +24,5 @@ AI_API_KEY=
 # OPERATOR_NAME=
 # CONTACT_EMAIL=
 # OPERATOR_ADDRESS=Street 1\n12345 City\nCountry
+# Optional: sign-in emails with no limits at all (admin plan), comma-separated.
+# ADMIN_EMAILS=you@example.com

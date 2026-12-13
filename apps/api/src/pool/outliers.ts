@@ -74,7 +74,7 @@ export async function findOutliers(deps: Deps, query: ReturnType<typeof parseOut
 
 /** Counts a distinct search for today; null when allowed, else the limit copy. Repeating a query is free. */
 async function countSearch(deps: Deps, userId: string, key: string): Promise<string | null> {
-  const plan = await planOf(deps.db, userId);
+  const plan = await planOf(deps, userId);
   const limit = limitOf(plan, deps.config.selfHosted, 'outlierSearches');
   if (limit === null) return null;
   const day = new Date(deps.now()).toISOString().slice(0, 10);

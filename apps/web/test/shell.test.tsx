@@ -67,7 +67,7 @@ describe('shell', () => {
     mockApi({ '/api/me': ME, '/api/channels': [channel(), channel({ id: 'row2', channelId: 'UCbbb', title: 'Second Channel' })] });
     renderAt('/settings');
     const select = await screen.findByRole('combobox', { name: 'Channel' });
-    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Quiet Hands Pottery', 'Second Channel']);
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Quiet Hands Pottery', 'Second Channel', 'Manage channels…']);
     await userEvent.selectOptions(select, 'row2');
     expect(localStorage.getItem('vp-channel')).toBe('row2');
   });
@@ -88,7 +88,23 @@ describe('shell', () => {
   test('settings links to channel management on the account page', async () => {
     mockApi({ '/api/me': ME, '/api/channels': [channel()] });
     renderAt('/settings');
-    expect((await screen.findByRole('link', { name: 'Manage channels' })).getAttribute('href')).toBe('/account');
+    const links = await screen.findAllByRole('link', { name: 'Manage channels' });
+    expect(links.length).toBe(2);
+    for (const l of links) expect(l.getAttribute('href')).toBe('/account');
+  });
+
+  test('sidebar offers Add channel below the plan limit, and none for unlimited', async () => {
+    mockApi({ '/api/me': { ...ME, plan: 'pro', maxChannels: 3 }, '/api/channels': [channel()] });
+    renderAt('/settings');
+    expect((await screen.findByRole('link', { name: 'Add channel' })).getAttribute('href')).toBe('/auth/google/start?choose=1');
+    const select = screen.getByRole('combobox', { name: 'Channel' });
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toContain('+ Add channel…');
+  });
+
+  test('admin (no channel limit) can always add a channel', async () => {
+    mockApi({ '/api/me': { ...ME, plan: 'admin', maxChannels: null }, '/api/channels': [channel(), channel({ id: 'row2', channelId: 'UCbbb', title: 'Second Channel' })] });
+    renderAt('/settings');
+    expect((await screen.findByRole('link', { name: 'Add channel' })).getAttribute('href')).toBe('/auth/google/start?choose=1');
   });
 
   test('Tools is a real page, not "not built yet"', async () => {

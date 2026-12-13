@@ -1,26 +1,32 @@
 /** Plan limits (spec §9, private research 09 incl. the 2026-11-20 AI update). Self-hosted installs have no limits. */
-export type Plan = 'free' | 'pro';
+export type Plan = 'free' | 'pro' | 'admin';
 export type LimitKey = 'channels' | 'competitors' | 'keywordLookups' | 'outlierSearches' | 'aiQuick' | 'aiCoach' | 'aiBrief';
 
 /** null = no limit. keywordLookups and AI are per month, outlierSearches per UTC day, the rest in total. */
-const LIMITS: Record<Plan, Record<LimitKey, number | null>> = {
+const LIMITS: Record<Exclude<Plan, 'admin'>, Record<LimitKey, number | null>> = {
   free: { channels: 1, competitors: 3, keywordLookups: 5, outlierSearches: 10, aiQuick: 20, aiCoach: 0, aiBrief: 0 },
   pro: { channels: 3, competitors: 25, keywordLookups: 60, outlierSearches: null, aiQuick: 500, aiCoach: 150, aiBrief: 6 },
 };
 
 export function limitOf(plan: string, selfHosted: boolean, key: LimitKey): number | null {
-  if (selfHosted) return null;
+  if (selfHosted || plan === 'admin') return null;
   return (plan === 'pro' ? LIMITS.pro : LIMITS.free)[key];
 }
 
 export const UPGRADE_LINE = 'Upgrade to Pro in Settings → Plan & usage.';
 /** Limit copy; free users on a server with billing get the way up. */
 export function limitMessage(base: string, plan: string, billingOn: boolean): string {
-  return plan !== 'pro' && billingOn ? `${base} ${UPGRADE_LINE}` : base;
+  return plan === 'free' && billingOn ? `${base} ${UPGRADE_LINE}` : base;
 }
 
-export async function planOf(db: D1Database, userId: string): Promise<string> {
-  return (await db.prepare('SELECT plan FROM users WHERE id = ?').bind(userId).first<{ plan: string }>())?.plan ?? 'free';
+/** The plan limits go by: 'admin' for an email in ADMIN_EMAILS, else the stored plan (free/pro, kept by billing). */
+export function effectivePlan(config: { adminEmails: Set<string> }, u: { plan: string; email: string | null }): string {
+  return u.email && config.adminEmails.has(u.email.toLowerCase()) ? 'admin' : u.plan;
+}
+
+export async function planOf(deps: { db: D1Database; config: { adminEmails: Set<string> } }, userId: string): Promise<string> {
+  const u = await deps.db.prepare('SELECT plan, email FROM users WHERE id = ?').bind(userId).first<{ plan: string; email: string | null }>();
+  return u ? effectivePlan(deps.config, u) : 'free';
 }
 
 const orInfinity = (n: number | null) => (n === null ? Infinity : n);
