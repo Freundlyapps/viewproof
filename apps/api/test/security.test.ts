@@ -100,10 +100,15 @@ describe('I2: returning users land in their own account', () => {
     expect((await s.app.request('/account', { headers: { cookie: s.cookie } })).status).toBe(200);
   });
 
-  test('a brand-new Google account without a channel creates no ViewProof account', async () => {
-    const s = await signIn({ sub: 'sec-new-nochan', google: { myChannels: async () => [] } });
-    expect(await readText(s.callback)).toContain('This Google account has no YouTube channel.');
-    expect(await count("SELECT COUNT(*) AS n FROM users WHERE google_sub = 'sec-new-nochan'")).toBe(0);
+  test('a brand-new Google account without a channel gets a plain account, then adds channels to it', async () => {
+    const s = await signIn({ sub: 'sec-new-nochan', google: { myChannels: async () => [] }, envOver: { ADMIN_EMAILS: 'sec-new-nochan@example.com' } });
+    expect(s.callback.headers.get('location')).toBe('/account');
+    expect(await count("SELECT COUNT(*) AS n FROM users WHERE google_sub = 'sec-new-nochan'")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM channels c JOIN users u ON u.id = c.user_id WHERE u.google_sub = 'sec-new-nochan'")).toBe(0);
+    const html = await readText(await s.app.request('/account', { headers: { cookie: s.cookie } }));
+    expect(html).toContain('No channel connected yet.');
+    expect(html).toContain('+ Connect a channel');
+    expect(html).toContain('Admin · no limits · 0 channels'); // the Gmail address matches ADMIN_EMAILS
   });
 });
 
