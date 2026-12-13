@@ -42,8 +42,8 @@ export function aiLimit(plan: string, selfHosted: boolean, task: AiTask): number
   return orInfinity(limitOf(plan, selfHosted, TASK_LIMIT[task]));
 }
 
-/** MCP tool calls per user per day on hosted servers (plan 6c). Self-hosted: no limit (null). */
+/** MCP tool calls per user per day on hosted servers (plan 6c). Self-hosted and admin: no limit (null). */
 export const MCP_DAILY_CALLS = 500;
-export function mcpLimit(selfHosted: boolean): number | null {
-  return selfHosted ? null : MCP_DAILY_CALLS;
+export function mcpLimit(selfHosted: boolean, plan: string): number | null {
+  return selfHosted || plan === 'admin' ? null : MCP_DAILY_CALLS;
 }

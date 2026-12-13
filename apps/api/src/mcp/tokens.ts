@@ -2,7 +2,7 @@
 import type { Context, Hono } from 'hono';
 import type { Deps } from '../app';
 import { randomToken, sha256Hex } from '../crypto';
-import { MCP_DAILY_CALLS, mcpLimit } from '../plans';
+import { MCP_DAILY_CALLS, mcpLimit, planOf } from '../plans';
 import { readSession } from '../session';
 
 export { MCP_DAILY_CALLS };
@@ -33,7 +33,7 @@ export async function userForToken(deps: Deps, header: string | undefined): Prom
 
 /** Counts one tool call against today's limit, atomically; refused calls are not counted. */
 export async function countCall(deps: Deps, userId: string): Promise<{ ok: true } | { ok: false; limit: number }> {
-  const limit = mcpLimit(deps.config.selfHosted);
+  const limit = mcpLimit(deps.config.selfHosted, deps.config.selfHosted ? 'free' : await planOf(deps, userId));
   if (limit === null) {
     await deps.db.prepare('INSERT INTO mcp_calls (user_id, day, count) VALUES (?, ?, 1) ON CONFLICT(user_id, day) DO UPDATE SET count = count + 1').bind(userId, dayOf(deps)).run();
     return { ok: true };
@@ -57,7 +57,7 @@ export function mcpTokenRoutes(app: Hono, deps: Deps): void {
     return c.json({
       endpoint: `${deps.config.appOrigin}/mcp`,
       tokens: await tokensOf(deps, s.userId),
-      usage: { used: await callsToday(deps, s.userId), limit: mcpLimit(deps.config.selfHosted) },
+      usage: { used: await callsToday(deps, s.userId), limit: mcpLimit(deps.config.selfHosted, await planOf(deps, s.userId)) },
     });
   });
 
