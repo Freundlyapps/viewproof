@@ -1,6 +1,7 @@
 // Plan & usage API (plan 7): status, Stripe Checkout, Stripe's portal, one-click cancel and resume.
 import type { Context, Hono } from 'hono';
 import type { Deps } from '../app';
+import { effectivePlan } from '../plans';
 import { readSession } from '../session';
 import { usageSummary } from '../usage';
 import { isFail } from './stripe';
@@ -43,6 +44,7 @@ export function billingRoutes(app: Hono, deps: Deps): void {
     if (uid instanceof Response) return uid;
     const u = await deps.db.prepare('SELECT plan, email FROM users WHERE id = ?').bind(uid).first<{ plan: string; email: string | null }>();
     if (u?.plan === 'pro') return err(c, 409, 'already_pro', 'You already have Pro.');
+    if (u && effectivePlan(deps.config, u) === 'admin') return err(c, 409, 'admin', 'Admins have no limits; there is nothing to buy.');
     const b = await billingOf(deps, uid);
     // An unpaid (or otherwise open) subscription would be orphaned by a second one.
     if (b?.status && LIVE_STATUSES.has(b.status) && b.status !== 'incomplete') {

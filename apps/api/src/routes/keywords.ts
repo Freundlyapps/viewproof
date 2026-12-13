@@ -26,7 +26,7 @@ export async function keywordTrends(deps: Deps, userId: string, q: string, count
   if (row && deps.now() - Date.parse(row.fetched_at) < KEYWORD_CACHE_MS) return JSON.parse(row.body) as KeywordTrends;
   if (provider.name !== 'none') {
     // Count the lookup first (atomically), so parallel requests can't pass the limit together.
-    const plan = await planOf(deps.db, userId);
+    const plan = await planOf(deps, userId);
     const limit = limitOf(plan, deps.config.selfHosted, 'keywordLookups');
     const counted = await deps.db
       .prepare("INSERT INTO usage_counts (user_id, kind, period, count) SELECT ?1, 'keyword', ?2, 1 WHERE ?3 > 0 ON CONFLICT(user_id, kind, period) DO UPDATE SET count = count + 1 WHERE count < ?3 RETURNING count")

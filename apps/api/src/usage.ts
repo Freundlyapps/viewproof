@@ -16,7 +16,7 @@ function nextMonth(now: number): string {
 export async function usageSummary(deps: Deps, userId: string): Promise<{ plan: string; month: string; resetsOn: string; rows: UsageRow[] }> {
   const now = deps.now();
   const month = monthOf(now);
-  const plan = await planOf(deps.db, userId);
+  const plan = await planOf(deps, userId);
   const r = await deps.db.prepare(
     `SELECT (SELECT COUNT(*) FROM channels WHERE user_id = ?1) AS channels,
             (SELECT COUNT(*) FROM user_competitors WHERE user_id = ?1) AS competitors,

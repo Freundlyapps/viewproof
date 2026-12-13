@@ -1,3 +1,4 @@
+import { takeReturn } from '../mcp/oauth';
 import { tokensOf } from '../mcp/tokens';
 import { agentState } from '../agent/routes';
 import type { ChannelRow, PendingConnectionRow, UserRow } from '@viewproof/db';
@@ -7,11 +8,12 @@ import { poolBrowsersOf } from '../pool/routes';
 import { REVOKED_REASON, UNREADABLE_REASON } from '../channel-data';
 import { releaseGrant, tryDecrypt } from '../grants';
 import { SCOPES } from '../google';
-import { limitOf, maxChannels } from '../plans';
+import { effectivePlan, limitOf, maxChannels } from '../plans';
 import { LIVE_STATUSES, billingOf } from '../billing/routes';
 import { clearSession, readSession } from '../session';
 import { Account } from '../views/Account';
 import { Message } from '../views/Message';
+import { REPORTING_TABLES } from '../reporting/sync';
 
 const notFound = (c: Context) => {
   c.status(404);
@@ -59,6 +61,7 @@ export async function revokeAndDelete(deps: Deps, ch: ChannelRow): Promise<boole
   const token = await tryDecrypt(deps, ch.refresh_token_enc);
   await deps.db.batch([
     deps.db.prepare('DELETE FROM report_cache WHERE channel_id = ?').bind(ch.id),
+    ...REPORTING_TABLES.map((t) => deps.db.prepare(`DELETE FROM ${t} WHERE channel_id = ?`).bind(ch.id)),
     deps.db.prepare('DELETE FROM agent_changes WHERE channel_row_id = ?').bind(ch.id),
     deps.db.prepare('DELETE FROM agent_briefs WHERE channel_row_id = ?').bind(ch.id),
     deps.db.prepare('DELETE FROM channels WHERE id = ?').bind(ch.id),
@@ -90,11 +93,15 @@ export function accountRoutes(app: Hono, deps: Deps): void {
     const s = await readSession(c, deps);
     const u = s && (await user(deps, s.userId));
     if (!u) return c.redirect('/auth/google/start', 302);
+    // Signed in from an AI app's "Connect" (MCP sign-in): go back to its consent page.
+    const back = takeReturn(c, deps);
+    if (back) return c.redirect(back, 302);
     const connected = c.req.query('connected');
     const byHand = c.req.query('note') === 'revoke-by-hand';
     const bill = await billingOf(deps, u.id);
     const paidUntil = bill?.subscription_id && LIVE_STATUSES.has(bill.status ?? '') ? bill.cancel_at ?? bill.period_end : null;
-    return c.html(Account({ user: u, channels: await channelsOf(deps, u.id), max: maxChannels(u.plan, deps.config.selfHosted), selfHosted: deps.config.selfHosted, byHand, paidUntil, ...(connected ? { connected } : {}) }));
+    const plan = effectivePlan(deps.config, u);
+    return c.html(Account({ user: u, plan, channels: await channelsOf(deps, u.id), max: maxChannels(plan, deps.config.selfHosted), selfHosted: deps.config.selfHosted, byHand, paidUntil, ...(connected ? { connected } : {}) }));
   });
 
   app.post('/channels/:id/check', async (c) => {
@@ -118,8 +125,9 @@ export function accountRoutes(app: Hono, deps: Deps): void {
     const s = await readSession(c, deps);
     const u = s && (await user(deps, s.userId));
     if (!u) return c.json({ error: 'signed_out' }, 401);
-    const max = maxChannels(u.plan, deps.config.selfHosted);
-    return c.json({ id: u.id, email: u.email, name: u.name, plan: u.plan, maxChannels: Number.isFinite(max) ? max : null, maxCompetitors: limitOf(u.plan, deps.config.selfHosted, 'competitors') });
+    const plan = effectivePlan(deps.config, u);
+    const max = maxChannels(plan, deps.config.selfHosted);
+    return c.json({ id: u.id, email: u.email, name: u.name, plan, maxChannels: Number.isFinite(max) ? max : null, maxCompetitors: limitOf(plan, deps.config.selfHosted, 'competitors') });
   });
 
   app.get('/api/channels', async (c) => {
@@ -209,6 +217,7 @@ export function accountRoutes(app: Hono, deps: Deps): void {
     await clearSession(c, deps);
     await deps.db.batch([
       deps.db.prepare('DELETE FROM report_cache WHERE channel_id IN (SELECT id FROM channels WHERE user_id = ?)').bind(s.userId),
+      ...REPORTING_TABLES.map((t) => deps.db.prepare(`DELETE FROM ${t} WHERE channel_id IN (SELECT id FROM channels WHERE user_id = ?)`).bind(s.userId)),
       deps.db.prepare('DELETE FROM oauth_states WHERE user_id = ?').bind(s.userId),
       deps.db.prepare('DELETE FROM pending_connections WHERE user_id = ?').bind(s.userId),
       deps.db.prepare('DELETE FROM agent_changes WHERE user_id = ?').bind(s.userId),
