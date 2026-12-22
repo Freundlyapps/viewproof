@@ -79,6 +79,12 @@ describe('shell', () => {
     expect(screen.getByRole('link', { name: 'Reconnect' }).getAttribute('href')).toBe('/auth/google/start?choose=1');
   });
 
+  test('reconnecting a channel with revenue access asks for revenue again, or Google drops it', async () => {
+    mockApi({ '/api/me': ME, '/api/channels': [channel({ status: 'reconnect', statusReason: 'Google access was removed or expired', revenueAccess: true })] });
+    renderAt('/settings');
+    expect((await screen.findByRole('link', { name: 'Reconnect' })).getAttribute('href')).toBe('/auth/google/start?choose=1&revenue=1');
+  });
+
   test('no channel connected yet', async () => {
     mockApi({ '/api/me': ME, '/api/channels': [] });
     renderAt('/');

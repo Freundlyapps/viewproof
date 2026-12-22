@@ -47,6 +47,15 @@ describe('errors and empty states', () => {
     expect(screen.getByRole('link', { name: 'Reconnect' }).getAttribute('href')).toBe('/auth/google/start?choose=1');
   });
 
+  test('access lost mid-session on a channel with revenue access: Reconnect keeps revenue', async () => {
+    mockApi(routes({
+      '/api/channels/row1/videos': new Response(JSON.stringify({ error: 'reconnect', message: 'Google access was removed or expired' }), { status: 409 }),
+      '/api/channels': [channel({ revenueAccess: true })],
+    }));
+    renderAt('/channel/videos');
+    expect((await screen.findByRole('link', { name: 'Reconnect' })).getAttribute('href')).toBe('/auth/google/start?choose=1&revenue=1');
+  });
+
   test('a channel that is gone offers to remove it', async () => {
     mockApi(routes({ '/api/channels/row1/videos': new Response(JSON.stringify({ error: 'gone', message: 'YouTube no longer returns this channel' }), { status: 409 }) }));
     renderAt('/channel/videos');
