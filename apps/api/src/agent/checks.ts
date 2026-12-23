@@ -122,12 +122,13 @@ export async function runAgentCron(deps: Deps, at: Date): Promise<void> {
     }
   }
 
-  // Due: weekly on, a channel that isn't gone, no brief in 7 days, and no attempt in the last day (failures don't retry hourly).
+  // Due: weekly on, a channel that isn't gone, no brief for the channel weekly briefs are for (the first) in 7 days, and no attempt in the last day (failures don't retry hourly).
   const due = await deps.db
     .prepare(`SELECT s.user_id FROM agent_settings s
       WHERE s.weekly = 1
         AND EXISTS (SELECT 1 FROM channels c WHERE c.user_id = s.user_id AND c.status != 'gone')
-        AND NOT EXISTS (SELECT 1 FROM agent_briefs b WHERE b.user_id = s.user_id AND b.created_at > ?)
+        AND NOT EXISTS (SELECT 1 FROM agent_briefs b WHERE b.created_at > ? AND b.channel_row_id =
+          (SELECT c.id FROM channels c WHERE c.user_id = s.user_id AND c.status != 'gone' ORDER BY c.connected_at LIMIT 1))
         AND (s.last_attempt_at IS NULL OR s.last_attempt_at < ?)
         AND s.failures < ?
       ORDER BY s.last_attempt_at IS NOT NULL, s.last_attempt_at LIMIT ?`)

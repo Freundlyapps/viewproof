@@ -82,7 +82,9 @@ function ChangeCard(props: { c: AgentChange; known: Set<string>; onPick: (id: st
   );
 }
 
-export function WeeklyBrief() {
+/** One channel's brief. Render with key={channelId} so nothing from the previous channel stays on screen. */
+export function WeeklyBrief(props: { channelId: string }) {
+  const query = `?channel=${encodeURIComponent(props.channelId)}`;
   const [s, setS] = useState<AgentState | null>(null);
   const [loadErr, setLoadErr] = useState<{ error: string; message: string } | null>(null);
   const [fail, setFail] = useState<AiFailure | null>(null);
@@ -91,18 +93,18 @@ export function WeeklyBrief() {
 
   useEffect(() => {
     let live = true;
-    void getJson<AgentState>('/api/agent').then((r) => {
+    void getJson<AgentState>(`/api/agent${query}`).then((r) => {
       if (!live) return;
       if (isApiError(r)) setLoadErr(r);
       else setS(r);
     });
     return () => { live = false; };
-  }, []);
+  }, [query]);
 
   const send = async (path: string, body: unknown) => {
     setBusy(true);
     setFail(null);
-    const r = await postAi<AgentState>(path, body);
+    const r = await postAi<AgentState>(path + query, body);
     setBusy(false);
     if ('error' in r && typeof r.error === 'string' && !('settings' in r)) setFail(r as AiFailure);
     else setS(r as AgentState);

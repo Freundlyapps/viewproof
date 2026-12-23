@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import type { ChannelInfo, Me } from '../api';
 import { type Theme, applyTheme, initialTheme } from '../theme';
+import { ReconnectHref, reconnectHref } from '../ui/reconnect';
 import { LegalLinks } from './LegalLinks';
 import { NAV } from './nav';
 
@@ -22,6 +23,7 @@ export function Shell(props: { me: Me; channels: ChannelInfo[]; current: Channel
     setTheme(t);
   };
   const { current } = props;
+  const reconnect = reconnectHref(current?.revenueAccess ?? false);
   // maxChannels null = no limit (self-hosted or admin).
   const canAdd = props.me.maxChannels === null || props.channels.length < props.me.maxChannels;
   const addHref = canAdd ? ADD_CHANNEL : '/account';
@@ -74,11 +76,11 @@ export function Shell(props: { me: Me; channels: ChannelInfo[]; current: Channel
                 <div className="small muted">{current.statusReason ?? (current.status === 'gone' ? 'YouTube no longer returns this channel.' : '')}</div>
               </div>
               {current.status === 'reconnect'
-                ? <a className="btn pri" href="/auth/google/start?choose=1">Reconnect</a>
+                ? <a className="btn pri" href={reconnect}>Reconnect</a>
                 : <a className="btn" href="/account">Remove it</a>}
             </div>
           ) : null}
-          {props.children}
+          <ReconnectHref.Provider value={reconnect}>{props.children}</ReconnectHref.Provider>
         </main>
         <LegalLinks />
       </div>
