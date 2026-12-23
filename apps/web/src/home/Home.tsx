@@ -29,7 +29,7 @@ export function HomePage(props: { channel: ChannelInfo }) {
         </div>
         <AttentionCard channel={props.channel} dataThrough={ov.state === 'ok' ? ov.data.dataThrough : null} />
       </div>
-      <WeeklyBrief />
+      <WeeklyBrief key={id} channelId={id} />
     </section>
   );
 }

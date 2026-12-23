@@ -175,7 +175,7 @@ export function accountRoutes(app: Hono, deps: Deps): void {
       })(),
       aiUsage: (await deps.db.prepare('SELECT month, quick, coach, brief FROM ai_usage WHERE user_id = ? ORDER BY month').bind(u.id).all<{ month: string; quick: number; coach: number; brief: number }>()).results,
       agent: await (async () => {
-        const st = await agentState(deps, u.id);
+        const st = await agentState(deps, u.id, null);
         const briefs = (await deps.db.prepare('SELECT created_at, trigger, provider, model, via, input_tokens, output_tokens, ideas, dropped FROM agent_briefs WHERE user_id = ? ORDER BY created_at').bind(u.id)
           .all<{ created_at: string; trigger: string; provider: string; model: string; via: string; input_tokens: number; output_tokens: number; ideas: string; dropped: number }>()).results;
         return {

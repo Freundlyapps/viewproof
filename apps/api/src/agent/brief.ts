@@ -119,9 +119,14 @@ async function candidatesFor(deps: Deps, ch: ChannelRow): Promise<{ source: Omit
 
 const refusal = (r: AiRefusal): BriefResult => fail(r.error, r.message, r.error === 'limit' ? 402 : 409);
 
-/** Runs one brief for the user's first channel and stores it. Never throws for expected failures. */
-export async function runBrief(deps: Deps, userId: string, trigger: 'weekly' | 'manual'): Promise<BriefResult> {
-  const ch = await deps.db.prepare("SELECT * FROM channels WHERE user_id = ? AND status != 'gone' ORDER BY connected_at LIMIT 1").bind(userId).first<ChannelRow>();
+/** The channel used when none is chosen (weekly briefs): the first one connected that still exists. */
+export const defaultChannel = (deps: Deps, userId: string) =>
+  deps.db.prepare("SELECT * FROM channels WHERE user_id = ? AND status != 'gone' ORDER BY connected_at LIMIT 1").bind(userId).first<ChannelRow>();
+
+/** Runs one brief for the given channel (default: the user's first) and stores it. Never throws for expected failures. */
+export async function runBrief(deps: Deps, userId: string, trigger: 'weekly' | 'manual', chosen: ChannelRow | null = null): Promise<BriefResult> {
+  const ch = chosen ?? await defaultChannel(deps, userId);
+  if (ch?.status === 'gone') return fail('gone', 'YouTube no longer returns this channel.', 409);
   if (!ch) return fail('no_channel', 'Connect your channel first.', 409);
   const choice = await chooseAi(deps, userId, 'brief');
   if ('error' in choice) return refusal(choice);

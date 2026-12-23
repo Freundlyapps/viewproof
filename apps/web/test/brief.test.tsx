@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { App } from '../src/App';
 import { ME, channel, mockApi, overview, searchTerms, videos } from './fake-api';
 
@@ -28,6 +28,8 @@ const state = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('Home → What to make next', () => {
+  beforeEach(() => localStorage.clear());
+
   test('no brief yet: explains what it reads; Make one now shows the brief', async () => {
     const posts: string[] = [];
     mockApi({ ...base, '/api/agent/brief': (u: URL) => (posts.push(u.pathname), state()), '/api/agent': state({ brief: null, changes: [], usage: { used: 0, limit: 6 } }) });
@@ -82,5 +84,25 @@ describe('Home → What to make next', () => {
     await userEvent.click(within(card).getByLabelText('Make a brief every week'));
     await waitFor(() => expect(bodies).toEqual([{ weekly: true }]));
     expect((within(card).getByLabelText('Make a brief every week') as HTMLInputElement).checked).toBe(true);
+  });
+
+  test('switching channel shows that channel\'s brief, and Make one now is for it', async () => {
+    const posts: string[] = [];
+    const none = state({ brief: null, changes: [] });
+    mockApi({
+      ...base, '/api/channels': [channel(), channel({ id: 'row2', channelId: 'UCbbb', title: 'Second' })],
+      '/api/channels/row2/overview': overview(), '/api/channels/row2/search-terms': searchTerms(), '/api/channels/row2/videos': videos(),
+      '/api/agent/brief': (u: URL) => (posts.push(u.pathname + u.search), none),
+      '/api/agent': (u: URL) => (u.searchParams.get('channel') === 'row2' ? none : state()),
+    });
+    renderAt('/');
+    expect(await screen.findByText('Five glaze mistakes')).toBeTruthy();
+    await userEvent.selectOptions(screen.getByLabelText('Channel'), 'row2');
+    expect(await screen.findByText(/No brief yet/)).toBeTruthy();
+    expect(screen.queryByText('Five glaze mistakes')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Make one now' }));
+    await waitFor(() => expect(posts).toEqual(['/api/agent/brief?channel=row2']));
+    await userEvent.selectOptions(screen.getByLabelText('Channel'), 'row1');
+    expect(await screen.findByText('Five glaze mistakes')).toBeTruthy();
   });
 });

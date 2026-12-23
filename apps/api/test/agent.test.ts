@@ -175,6 +175,57 @@ describe('POST /api/agent/brief', () => {
   });
 });
 
+describe('more than one channel', () => {
+  async function two() {
+    const s = await setup();
+    const cid = `${s.row.channel_id}-b`;
+    const p = await signIn({ sub: s.row.channel_id.slice(2), cookie: s.cookie, channel: channelFixture({ channelId: cid, title: 'Second' }) });
+    await post(p.app, '/connect/confirm', p.cookie, { id: p.pendingId });
+    const b = (await env.DB.prepare('SELECT * FROM channels WHERE channel_id = ?').bind(cid).first<ChannelRow>())!;
+    expect(b.user_id).toBe(s.row.user_id);
+    await env.DB.prepare("UPDATE channels SET connected_at = '2026-11-01T00:00:00Z' WHERE id = ?").bind(s.row.id).run();
+    await env.DB.prepare("UPDATE channels SET connected_at = '2026-11-02T00:00:00Z' WHERE id = ?").bind(b.id).run();
+    const get = async (id: string) => (await s.app().request(`/api/agent?channel=${id}`, { headers: { cookie: p.cookie } })).json() as Promise<any>;
+    return { ...s, cookie: p.cookie, a: s.row, b, get };
+  }
+
+  test('a brief is made for the chosen channel and shows only there', async () => {
+    const s = await two();
+    const made = await (await sendJsonReq(s.app(), 'POST', `/api/agent/brief?channel=${s.a.id}`, s.cookie)).json() as any;
+    expect((await s.get(s.a.id)).brief.id).toBe(made.brief.id);
+    const empty = await s.get(s.b.id);
+    expect(empty.brief).toBeNull();
+    expect(empty.changes).toEqual([]);
+
+    const second = await (await sendJsonReq(s.app(), 'POST', `/api/agent/brief?channel=${s.b.id}`, s.cookie)).json() as any;
+    expect((await q1<{ channel_row_id: string }>('SELECT channel_row_id FROM agent_briefs WHERE id = ?', second.brief.id))!.channel_row_id).toBe(s.b.id);
+    const a = await s.get(s.a.id);
+    expect(a.brief.id).toBe(made.brief.id);
+    expect(a.changes.map((c: any) => c.id)).toEqual(made.changes.map((c: any) => c.id));
+    // The other actions answer with the chosen channel's state too.
+    const after = await (await sendJsonReq(s.app(), 'POST', `/api/agent/changes/${made.changes[0].id}?channel=${s.a.id}`, s.cookie, { action: 'approve' })).json() as any;
+    expect(after.brief.id).toBe(made.brief.id);
+    const set = await (await sendJsonReq(s.app(), 'POST', `/api/agent/settings?channel=${s.a.id}`, s.cookie, { weekly: false })).json() as any;
+    expect(set.brief.id).toBe(made.brief.id);
+  });
+
+  test("someone else's channel is refused before any AI call", async () => {
+    const s = await setup();
+    const other = await setup();
+    expect((await s.app().request(`/api/agent?channel=${other.row.id}`, { headers: { cookie: s.cookie } })).status).toBe(404);
+    expect((await sendJsonReq(s.app(), 'POST', `/api/agent/brief?channel=${other.row.id}`, s.cookie)).status).toBe(404);
+    expect(s.f.requests).toHaveLength(0);
+  });
+
+  test("a manual brief for another channel doesn't hold back the weekly one", async () => {
+    const s = await two();
+    await sendJsonReq(s.app(), 'POST', `/api/agent/brief?channel=${s.b.id}`, s.cookie);
+    await sendJsonReq(s.app(), 'POST', '/api/agent/settings', s.cookie, { weekly: true });
+    await s.cron(NOW);
+    expect((await s.get(s.a.id)).brief?.trigger).toBe('weekly');
+  });
+});
+
 describe('approve → live → measured', () => {
   test('approve; the hourly job sees the new title live, then measures after 7 days', async () => {
     let live = 'Studio tour';
