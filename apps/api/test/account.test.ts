@@ -28,6 +28,14 @@ describe('account page', () => {
     for (const s of ['Title UClist', 'No longer exists', 'YouTube no longer returns this channel', 'Remove', 'Free plan', '1 of 1 channel', 'Export my data', 'Delete account']) expect(html).toContain(s);
   });
 
+  test('at the channel limit, says how to add another instead of showing nothing', async () => {
+    const { app, cookie } = await connected('a-limit', 'UClimit');
+    const html = await readText(await app.request('/account', { headers: { cookie } }));
+    expect(html).not.toContain('+ Connect a channel');
+    expect(html).toContain('Your plan allows 1 channel.');
+    expect(html).toContain('href="/app/settings/plan"');
+  });
+
   test('reconnect status offers Reconnect', async () => {
     const { app, cookie } = await connected('a-rec', 'UCrec');
     await env.DB.prepare("UPDATE channels SET status = 'reconnect' WHERE channel_id = 'UCrec'").run();

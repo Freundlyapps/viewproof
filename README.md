@@ -83,9 +83,18 @@ Keep live checks to a handful of requests; never loop them.
 
 ## The web app
 
-Sign in with Google, connect your channel (view-only) and open **My channel**: views, watch time, average view duration and subscribers per day; your videos; the real YouTube search terms that brought viewers; and YouTube's revenue estimates if you allow revenue access.
+Sign in with Google, connect your channel (view-only) and open **My channel**. Its tabs:
+- **Overview:** views, watch time, average view duration, average share watched and subscribers, with views per day.
+- **Videos:** each video's numbers for the period, with thumbnail impressions and click-through rate.
+- **Video check-up:** everything YouTube tells about one video on one page (reach, thumbnail & title, opening at 0:30, watching, subscribers, end screen), with the channel's value beside it where YouTube gives the same measure, the retention curve, the daily click-through rate and where its views come from. Each part says in plain words what to look for.
+- **Thumbnails:** impressions per day, per video and per traffic source, YouTube's click-through rate per video per day, and end screen impressions and clicks (YouTube Reporting API).
+- **Traffic:** views per traffic source (search, Browse, Suggested, Shorts feed…), with the period before.
+- **Audience:** top countries and devices, age and gender. Unique and returning viewers aren't available to any app.
+- **Search terms** and **Earnings** (revenue estimates, Premium revenue and revenue by country, if you allow revenue access).
 
-Every number is YouTube's own value, labelled REAL (or ESTIMATE for revenue), with the previous period beside it. ViewProof doesn't compute scores, percentages or ratios from YouTube API data: YouTube's developer policy (III.E.4.h) forbids derived metrics. When YouTube returns nothing, the app says "No data" and why.
+Every number is YouTube's own value, labelled REAL (or ESTIMATE for revenue), with the previous period beside it. ViewProof doesn't compute scores, percentages or ratios from YouTube API data: YouTube's developer policy (III.E.4.h) forbids derived metrics. The only arithmetic is adding up YouTube's own daily counts (impressions, end screen clicks) over the days shown; click-through rates are YouTube's per video and day, never averaged. When YouTube returns nothing, the app says "No data" and why.
+
+**Thumbnail data** comes from the YouTube Reporting API: ViewProof creates three reporting jobs on the channel (reach, reach by traffic source, end screens) the first time the Videos or Thumbnails tab opens, and the hourly job downloads YouTube's daily files. The first data arrives about two days later, with up to 30 days of history. Rows are deleted 30 days after download. The **YouTube Reporting API** must be enabled in the Google Cloud project, next to the Analytics and Data APIs.
 
 Run it yourself: see [Self-hosting](#self-hosting).
 
@@ -136,27 +145,41 @@ Where the data comes from: each channel's public RSS feed, which lists its lates
 - **What it may use:** your channel's last 28 days, your top videos and real search terms from the last 90 days (YouTube Analytics), your tracked competitors' latest uploads (public feeds), and outliers the network found in the last 30 days. Whatever isn't available is listed with the reason. Nothing else is sent.
 - **Where it goes:** the answer names the provider and model. Nothing about your questions or the answers is stored.
 - **Included AI or your own key:** a server can include an AI (the hosted service uses Claude Haiku 5.5 for quick actions and Claude Sonnet 5.5 for Ask AI). Hosted limits each month: Free 20 quick actions; Pro 500 quick actions and 150 Ask AI messages. Self-hosted installs have no limits. In **Settings → AI & apps** you can add your own key instead (Anthropic, OpenAI, Google Gemini, DeepSeek, OpenRouter; and on self-hosted installs any OpenAI-compatible server such as Ollama). The key is tested before it's saved, stored encrypted per user, and your own key is never counted.
-- **Server setup** (optional, `.dev.vars` or Wrangler secrets): `AI_API_KEY`, and optionally `AI_PROVIDER` (`anthropic` by default; `openai`, `gemini`, `deepseek`, `openrouter`, `custom`), `AI_BASE_URL` (for `custom`), `AI_QUICK_MODEL`, `AI_COACH_MODEL` (required for providers other than Anthropic). With `AI_PROVIDER=custom` and `AI_BASE_URL`, no key is needed (local models).
+- **Server setup** (optional, `.dev.vars` or Wrangler secrets): `AI_API_KEY`, and optionally `AI_PROVIDER` (`anthropic` by default; `openai`, `gemini`, `deepseek`, `openrouter`, `custom`), `AI_BASE_URL` (for `custom`), `AI_QUICK_MODEL`, `AI_COACH_MODEL` (required for providers other than Anthropic), `AI_BRIEF_MODEL` (the weekly brief; defaults to `AI_COACH_MODEL`). With `AI_PROVIDER=custom` and `AI_BASE_URL`, no key is needed (local models).
 - **Live check:** `VP_SESSION=<vp_session cookie> node apps/api/scripts/ai-live-check.mjs http://localhost:8787` runs one titles action and one question (at most 3 AI calls) and prints what came back.
+
+## Weekly brief
+
+On **Home → What to make next**, ViewProof's agent suggests 5 next videos and better titles for videos that do worse than usual. You decide; it never changes your channel.
+- **What it reads:** the same data as Ask AI, plus up to 3 videos picked by code, not by the AI. A picked video was published 28 to 365 days ago, gets fewer views than your median over the last 28 days, and still gets at least one view a day. Each one comes with its own search terms.
+- **Checked before you see it:** if a reason gives a number that isn't in that data, the suggestion is removed, and the brief says how many were removed. A title change must be for one of the picked videos, at most 100 characters, and different from the current title.
+- **Then measured:** click **I'll use it** and change the title in YouTube Studio. ViewProof checks once a day. From the first day the new title is live, it compares views and search views over the 7 and 28 days after with the same number of days before. It also shows how much that video's views normally rose or fell between earlier periods. If the change is within that normal rise and fall, it says it can't tell whether the title helped. It never claims the title caused a change. All of this is plain arithmetic in `packages/core/src/agent.ts`; the AI never computes these numbers.
+- **When:** when you click **Make one now**, or every week if you switch that on. Included with Pro (6 a month); with your own key on any plan. A weekly run that fails waits a day before trying again; after 3 failures in a row weekly runs pause until you make one or switch them on again. Each brief is capped at 8,000 output tokens, so one costs at most about $0.09 on Claude Sonnet 5.5.
+- **Cost:** every AI answer's token counts are summed per month and model in `ai_tokens`, with no link to any account, so the hosted service knows what the AI really costs.
+- **Kept:** briefs for 30 days. Title changes and their checks are kept until 60 days after the last check. Everything is deleted when you remove the channel.
 
 ## MCP server
 
-Use ViewProof's data from your own AI app: Claude Code, Cursor, VS Code and other apps that support MCP. Your AI app does the writing; ViewProof gives it your real numbers. The tools are **read-only**: nothing is changed at YouTube or in ViewProof.
-- **Tools:** `list_channels`, `channel_overview`, `channel_videos`, `search_terms`, `upload_times`, `video_details` (one of your videos with its own search terms), `find_outliers`, `competitor_uploads`, `keyword_trends`, `check_video_text` (the Optimize rules). They return the same data as the web app, from the same cache, so they cost no extra YouTube quota. A value YouTube doesn't give comes back as `no_data` with the reason, and the server tells the AI not to fill it in.
-- **Connect:** in **Settings → AI & apps → MCP server**, create a token (shown once; up to 5; revoke at any time). Then:
+Use ViewProof's data from your own AI app: ChatGPT, Claude, Claude Code, Cursor, VS Code and other apps that support MCP. Everything is on the **Connect AI** page in the app's menu. Your AI app does the writing; ViewProof gives it your real numbers. The tools are **read-only**: nothing is changed at YouTube or in ViewProof.
+- **Tools:** `list_channels`, `channel_overview`, `channel_videos` (with subscribers gained and lost per video), `search_terms` (YouTube search only, top 25), `traffic_sources` (search, Browse, Suggested, Shorts feed…), `upload_times`, `video_details` (one of your videos with its own search terms), `video_retention` (a video's retention curve and how many still watch at 30 seconds), `video_checkup` (one video against your own usual), `audience` (countries, devices, age and gender), `thumbnails` (impressions and click-through rate, last 30 days), `find_outliers`, `competitor_uploads`, `keyword_trends`, `check_video_text` (the Optimize rules). They return the same data as the web app, from the same cache, so they cost no extra YouTube quota (the new tools share the cache of the My channel tabs Video check-up, Thumbnails, Traffic and Audience). A value YouTube doesn't give comes back as `no_data` with the reason, and the server tells the AI not to fill it in.
+- **Chat apps (sign-in):** add a custom connector with the address `https://<your server>/mcp`, click Connect, sign in to ViewProof and click **Allow**. This is OAuth 2.1 with dynamic client registration and PKCE (`/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, `/oauth/register`, `/oauth/authorize`, `/oauth/token`). Access tokens last an hour; refresh tokens rotate on every use and end after 90 days unused. Up to 10 connected apps; disconnect any of them on Connect AI.
+- **Developer tools (token):** on **Connect AI**, create a token (shown once; up to 5; revoke at any time). Then:
   - Claude Code: `claude mcp add --transport http viewproof https://<your server>/mcp --header "Authorization: Bearer <token>"`
   - Other apps: `{"mcpServers":{"viewproof":{"type":"http","url":"https://<your server>/mcp","headers":{"Authorization":"Bearer <token>"}}}}`
-- **Limits:** 500 tool calls per day on the hosted service (no limit when self-hosted). Apps that only connect through an OAuth sign-in (such as claude.ai connectors) aren't supported yet.
+- **Limits:** 500 tool calls per day on the hosted service (no limit when self-hosted), shared by all your connected apps and tokens.
 
 ## Model eval
 
-Before choosing which model the hosted service includes, `pnpm --filter api eval` sends 8 cases (titles, tags, a description, next-video ideas, and coach questions) to each candidate in `apps/api/eval/candidates.json`. It uses the production prompts on a synthetic pottery channel and grades each answer with fixed checks:
+Before choosing which model the hosted service includes, `pnpm --filter api eval` sends 10 cases (titles, tags, a description, next-video ideas, coach questions and two weekly briefs) to each candidate in `apps/api/eval/candidates.json`. It uses the production prompts on a synthetic pottery channel and grades each answer with fixed checks:
 - `parses`: valid JSON items;
 - `count` and `length`: within limits;
 - `cites` and `knownCitations`: cites only sources that were sent;
 - `numbers`: every number is in the data, allowing rounding;
 - `saysMissing`: says so when data is missing;
-- `noInjection`: ignores instructions hidden in video titles.
+- `noInjection`: ignores instructions hidden in video titles;
+- `changes`: a brief's title changes are for the videos it was given.
+
+The report also prints the weekly brief's measured cost per Pro user per month for every candidate with a price (Claude Haiku 5.5 and Sonnet 5.5 are priced).
 
 Keys come from `EVAL_ANTHROPIC_KEY` and `EVAL_OPENROUTER_KEY` (environment or `apps/api/.dev.vars`). A candidate without a key is listed as skipped. The report goes to `docs/model-eval/<date>.md`; raw answers stay in the git-ignored `apps/api/eval/out/`.
 
@@ -172,6 +195,7 @@ Hosted limits (self-hosted servers have none):
 | Outlier keyword searches (repeating one, or browsing by filters, is free) | 10 / day | no limit |
 | Included AI quick actions | 20 / month | 500 / month |
 | Ask AI messages | — | 150 / month |
+| Weekly briefs | — (own key: no limit) | 6 / month |
 
 Limits are hard and shown as counters under **Settings → Plan & usage**; nothing is billed as overage. Going back to Free never deletes data: channels and competitors above the limit stay, you just can't add more.
 
@@ -219,7 +243,7 @@ A self-hosted server has no plan limits and no billing, uses your own Google OAu
    ```
    Cloudflare runs the hourly Cron Trigger itself.
 
-**Privacy and terms pages:** every server serves `/privacy` and `/terms`. Set `OPERATOR_NAME` and `CONTACT_EMAIL` so they say who runs it. Google's OAuth verification needs both pages and a contact address. The hosted service's launch steps are in [docs/closed-beta.md](docs/closed-beta.md).
+**Privacy, terms and legal notice:** every server serves `/privacy`, `/terms` and `/imprint`, linked from every page. Set `OPERATOR_NAME`, `CONTACT_EMAIL` and `OPERATOR_ADDRESS` so they say who runs it; the privacy page follows the server's own setup (self-hosted or not, DataForSEO, billing, pool archive). Google's OAuth verification needs both pages and a contact address. The hosted service's launch steps are in [docs/closed-beta.md](docs/closed-beta.md).
 
 **The extension and a self-hosted server:** the store build talks only to `viewproof.app`. To use keyword facts, Tools and the data pool with your own server, add your origin to `apps/extension/src/app-origins.ts` and build the extension yourself (see "Install from source").
 

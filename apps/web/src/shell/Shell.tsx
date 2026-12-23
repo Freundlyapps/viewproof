@@ -3,7 +3,12 @@ import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import type { ChannelInfo, Me } from '../api';
 import { type Theme, applyTheme, initialTheme } from '../theme';
+import { ReconnectHref, reconnectHref } from '../ui/reconnect';
+import { LegalLinks } from './LegalLinks';
 import { NAV } from './nav';
+
+const ADD_CHANNEL = '/auth/google/start?choose=1';
+const ADD = '__add__';
 
 export function Shell(props: { me: Me; channels: ChannelInfo[]; current: ChannelInfo | null; onSwitch: (id: string) => void; children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
@@ -18,12 +23,16 @@ export function Shell(props: { me: Me; channels: ChannelInfo[]; current: Channel
     setTheme(t);
   };
   const { current } = props;
+  const reconnect = reconnectHref(current?.revenueAccess ?? false);
+  // maxChannels null = no limit (self-hosted or admin).
+  const canAdd = props.me.maxChannels === null || props.channels.length < props.me.maxChannels;
+  const addHref = canAdd ? ADD_CHANNEL : '/account';
   const { pathname } = useLocation();
   const inSection = (section?: string) => !!section && (pathname === section || pathname.startsWith(`${section}/`));
   return (
     <div className={`app${collapsed ? ' collapsed' : ''}`}>
       <aside className="side">
-        <div className="brand"><div className="logo">VP</div><span>ViewProof</span></div>
+        <div className="brand"><img className="logo" src="/app/logo.png" alt="" /><span>ViewProof</span></div>
         <nav aria-label="Main">
           {NAV.map((n, i) =>
             n === '-' ? <div className="sep" key={`sep${i}`} /> : (
@@ -34,6 +43,11 @@ export function Shell(props: { me: Me; channels: ChannelInfo[]; current: Channel
               </NavLink>
             ))}
         </nav>
+        <a className="nav" href={addHref} data-label={canAdd ? 'Add channel' : 'Manage channels'}
+          title={canAdd ? 'Connect another YouTube channel' : `Your plan allows ${props.me.maxChannels} channel${props.me.maxChannels === 1 ? '' : 's'}. Remove one, or upgrade in Settings → Plan & usage.`}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <span className="lbl">{canAdd ? 'Add channel' : 'Manage channels'}</span>
+        </a>
         <div className="grow" />
         <button type="button" className="nav" onClick={() => setCollapsed(!collapsed)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={collapsed ? 'M9 18l6-6-6-6' : 'M15 18l-6-6 6-6'} /></svg>
@@ -47,8 +61,9 @@ export function Shell(props: { me: Me; channels: ChannelInfo[]; current: Channel
           {props.channels.length > 0 ? (
             <label className="chan">
               {current?.avatarUrl ? <img className="av" src={current.avatarUrl} alt="" /> : <span className="av" />}
-              <select aria-label="Channel" value={current?.id ?? ''} onChange={(e) => props.onSwitch(e.target.value)}>
+              <select aria-label="Channel" value={current?.id ?? ''} onChange={(e) => (e.target.value === ADD ? window.location.assign(addHref) : props.onSwitch(e.target.value))}>
                 {props.channels.map((c) => <option key={c.id} value={c.id}>{c.title ?? c.channelId}</option>)}
+                <option value={ADD}>{canAdd ? '+ Add channel…' : 'Manage channels…'}</option>
               </select>
             </label>
           ) : null}
@@ -61,12 +76,13 @@ export function Shell(props: { me: Me; channels: ChannelInfo[]; current: Channel
                 <div className="small muted">{current.statusReason ?? (current.status === 'gone' ? 'YouTube no longer returns this channel.' : '')}</div>
               </div>
               {current.status === 'reconnect'
-                ? <a className="btn pri" href="/auth/google/start?choose=1">Reconnect</a>
+                ? <a className="btn pri" href={reconnect}>Reconnect</a>
                 : <a className="btn" href="/account">Remove it</a>}
             </div>
           ) : null}
-          {props.children}
+          <ReconnectHref.Provider value={reconnect}>{props.children}</ReconnectHref.Provider>
         </main>
+        <LegalLinks />
       </div>
     </div>
   );

@@ -92,6 +92,14 @@ describe('MCP tokens', () => {
     expect(await countCall(self, 'mt7')).toEqual({ ok: true });
   });
 
+  it('countCall has no daily limit for an admin (ADMIN_EMAILS)', async () => {
+    await addUser('mt7a');
+    const deps = makeDeps({}, { ADMIN_EMAILS: 'MT7A@example.com' });
+    await env.DB.prepare('INSERT INTO mcp_calls (user_id, day, count) VALUES (?, ?, ?)').bind('mt7a', new Date(deps.now()).toISOString().slice(0, 10), MCP_DAILY_CALLS + 10).run();
+    expect(await countCall(deps, 'mt7a')).toEqual({ ok: true });
+    expect(await countCall(makeDeps(), 'mt7a')).toEqual({ ok: false, limit: 500 });
+  });
+
   it('account export lists MCP tokens without hashes, and delete removes them', async () => {
     await addUser('mt8');
     const cookie = await sessionCookie('mt8');

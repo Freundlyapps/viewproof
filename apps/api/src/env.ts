@@ -25,6 +25,8 @@ export interface Env {
   AI_BASE_URL?: string;
   AI_QUICK_MODEL?: string;
   AI_COACH_MODEL?: string;
+  /** Model for the weekly brief (the agent's decisions); defaults to AI_COACH_MODEL. */
+  AI_BRIEF_MODEL?: string;
   /** Optional billing (plan 7): all three set and SELF_HOSTED not true turns it on. */
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
@@ -32,11 +34,15 @@ export interface Env {
   /** Shown on /privacy and /terms (Google's OAuth verification needs a reachable contact). */
   OPERATOR_NAME?: string;
   CONTACT_EMAIL?: string;
+  /** Postal address for the legal notice (/imprint); German law (§ 5 DDG) needs it for a commercial service. Lines split by \n. */
+  OPERATOR_ADDRESS?: string;
+  /** Comma-separated sign-in emails that get the admin plan: no limits at all. */
+  ADMIN_EMAILS?: string;
 }
 
 export interface BillingConfig { secretKey: string; webhookSecret: string; priceId: string }
 
-export interface AiConfig { provider: LlmProviderId; apiKey: string; baseUrl: string | null; quickModel: string; coachModel: string }
+export interface AiConfig { provider: LlmProviderId; apiKey: string; baseUrl: string | null; quickModel: string; coachModel: string; briefModel: string }
 
 export interface Config {
   appUrl: string;
@@ -54,7 +60,9 @@ export interface Config {
   /** Stripe billing, or null when this server has none (self-hosted or not configured). */
   billing: BillingConfig | null;
   /** Who runs this server, for the privacy and terms pages; null fields are said to be unset. */
-  operator: { name: string | null; contact: string | null };
+  operator: { name: string | null; contact: string | null; address: string | null };
+  /** Lower-cased admin emails (ADMIN_EMAILS); admins have no limits. */
+  adminEmails: Set<string>;
 }
 
 export function parseConfig(env: Env): Config {
@@ -82,7 +90,8 @@ export function parseConfig(env: Env): Config {
     billing: env.SELF_HOSTED !== 'true' && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.STRIPE_PRICE_ID
       ? { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET, priceId: env.STRIPE_PRICE_ID }
       : null,
-    operator: { name: env.OPERATOR_NAME?.trim() || null, contact: env.CONTACT_EMAIL?.trim() || null },
+    operator: { name: env.OPERATOR_NAME?.trim() || null, contact: env.CONTACT_EMAIL?.trim() || null, address: env.OPERATOR_ADDRESS?.replace(/\\n/g, '\n').trim() || null },
+    adminEmails: new Set((env.ADMIN_EMAILS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean)),
     cronFeedBudget: Math.min(Math.max(Number(env.CRON_FEED_BUDGET) || 10, 1), 200),
   };
 }
@@ -98,5 +107,5 @@ function parseAi(env: Env): AiConfig | null {
   const quickModel = env.AI_QUICK_MODEL || preset.quickModel;
   const coachModel = env.AI_COACH_MODEL || preset.coachModel;
   if (!quickModel || !coachModel) throw new Error(`AI_QUICK_MODEL and AI_COACH_MODEL are required for ${provider}`);
-  return { provider, apiKey: env.AI_API_KEY ?? '', baseUrl, quickModel, coachModel };
+  return { provider, apiKey: env.AI_API_KEY ?? '', baseUrl, quickModel, coachModel, briefModel: env.AI_BRIEF_MODEL || coachModel };
 }

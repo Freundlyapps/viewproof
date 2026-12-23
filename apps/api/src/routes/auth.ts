@@ -17,7 +17,7 @@ const SCOPE_NAMES: Record<string, string> = {
 };
 
 /** Browser binding for the sign-in: the callback must come from the browser that started it. */
-const stateCookie = (deps: Deps) => (deps.config.secureCookies ? '__Host-vp_oauth' : 'vp_oauth');
+export const stateCookie = (deps: Pick<Deps, 'config'>) => (deps.config.secureCookies ? '__Host-vp_oauth' : 'vp_oauth');
 
 function problem(c: Context, title: string, text: string, status: 200 | 400 | 409 = 400, detail?: string) {
   c.status(status);
@@ -111,14 +111,11 @@ export function authRoutes(app: Hono, deps: Deps): void {
     const nowIso = new Date(deps.now()).toISOString();
 
     // Who is this? A signed-in browser stays who it is. Signed out: the channel's owner, else the Google identity.
+    // A Google account without a channel still gets an account (plain sign-in); channels are added afterwards.
     let userId = session?.userId ?? null;
     const signingIn = userId === null;
     if (!userId) {
       userId = owner?.user_id ?? (await deps.db.prepare('SELECT id FROM users WHERE google_sub = ?').bind(tokens.idClaims.sub).first<{ id: string }>())?.id ?? null;
-      if (!userId && !channel) {
-        await deps.google.revoke(tokens.refreshToken); // no channel, no account: nothing can depend on this grant
-        return problem(c, 'No channel', 'This Google account has no YouTube channel. Pick the account that owns your channel.');
-      }
       if (!userId) {
         userId = randomToken(16);
         await deps.db
